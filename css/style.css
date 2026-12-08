@@ -18,7 +18,7 @@ body {
   align-items: center;
 }
 
-.container { text-align: center; padding: 20px; }
+.container { text-align: center; padding: 20px; position: relative; }
 h1 { margin-bottom: 16px; letter-spacing: 2px; }
 
 .game-info {
@@ -30,7 +30,7 @@ h1 { margin-bottom: 16px; letter-spacing: 2px; }
 }
 
 #turn-indicator { font-weight: bold; }
-#status { color: #f6f669; }
+#status { color: #f6f669; font-weight: bold; }
 
 .board {
   display: grid;
@@ -75,7 +75,17 @@ h1 { margin-bottom: 16px; letter-spacing: 2px; }
   border-radius: 50%;
 }
 
-.piece { pointer-events: none; line-height: 1; }
+.piece {
+  line-height: 1;
+  text-shadow: 1px 1px 2px rgba(0,0,0,0.3);
+  transition: transform 0.1s;
+  user-select: none;
+  cursor: grab;
+}
+
+.piece:active { cursor: grabbing; }
+.piece.dragging { opacity: 0.4; transform: scale(1.1); }
+
 .controls { margin-top: 16px; }
 
 #reset-btn {
@@ -89,3 +99,53 @@ h1 { margin-bottom: 16px; letter-spacing: 2px; }
 }
 
 #reset-btn:hover { background: #555; }
+
+/* --- NEW: Modal Styles --- */
+.modal {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.7);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 100;
+  border-radius: 4px;
+}
+
+.modal.hidden { display: none; }
+
+.modal-content {
+  background: #2b2b2b;
+  padding: 20px;
+  border-radius: 8px;
+  border: 2px solid #555;
+  box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+  text-align: center;
+}
+
+.modal-content h3 {
+  margin-bottom: 15px;
+  color: #f0d9b5;
+}
+
+.promotion-choices {
+  display: flex;
+  gap: 10px;
+}
+
+.promotion-choices button {
+  font-size: 2rem;
+  width: 60px;
+  height: 60px;
+  background: #f0d9b5;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.2s, transform 0.1s;
+  color: #333; /* Ensure symbols are visible */
+}
+
+.promotion-choices button:hover {
+  background: #fff;
+  transform: scale(1.05);
+}

@@ -2,10 +2,11 @@ class ChessBoard {
   constructor(containerEl) {
     this.container = containerEl;
     this.board = createInitialBoard();
-    this.selected = null; // { row, col }
+    this.selected = null;
     this.onTurnChange = null;
+    this.onPromotionNeeded = null;
     this.turn = 'w';
-    this.legalMoves = []; // Array of {row, col} for the selected piece
+    this.legalMoves = [];
   }
 
   render() {
@@ -18,27 +19,50 @@ class ChessBoard {
         sq.dataset.row = row;
         sq.dataset.col = col;
 
-        // Highlight selected square
         if (this.selected && this.selected.row === row && this.selected.col === col) {
           sq.classList.add('selected');
         }
 
-        // Highlight legal moves
         const isLegalTarget = this.legalMoves.some(m => m.row === row && m.col === col);
         if (isLegalTarget) {
           const piece = this.board[row][col];
           if (piece) {
-            sq.classList.add('capture'); // Red ring for taking a piece
+            sq.classList.add('capture');
           } else {
-            sq.classList.add('highlight'); // Dot for empty square
+            sq.classList.add('highlight');
           }
         }
+
+        sq.addEventListener('dragover', (e) => {
+          e.preventDefault(); 
+          e.dataTransfer.dropEffect = 'move';
+        });
+        
+        sq.addEventListener('drop', (e) => {
+          e.preventDefault();
+          this.handleClick(row, col);
+        });
 
         const piece = this.board[row][col];
         if (piece) {
           const span = document.createElement('span');
           span.className = 'piece';
           span.textContent = piece.symbol;
+          span.draggable = true; 
+
+          span.addEventListener('dragstart', (e) => {
+            if (piece.color !== this.turn) {
+              e.preventDefault();
+              return;
+            }
+            e.dataTransfer.setData('text/plain', `${row},${col}`);
+            e.dataTransfer.effectAllowed = 'move';
+            this.selected = { row, col };
+            this.legalMoves = this.getLegalMoves(row, col);
+            span.classList.add('dragging');
+            this.render();
+          });
+
           sq.appendChild(span);
         }
 
@@ -51,7 +75,6 @@ class ChessBoard {
   handleClick(row, col) {
     const clicked = this.board[row][col];
 
-    // 1. If no piece is selected, try to select one
     if (!this.selected) {
       if (clicked && clicked.color === this.turn) {
         this.selected = { row, col };
@@ -61,29 +84,59 @@ class ChessBoard {
       return;
     }
 
-    // 2. If a piece is already selected, try to move it
     const { row: fr, col: fc } = this.selected;
     const moving = this.board[fr][fc];
     const isLegal = this.legalMoves.some(m => m.row === row && m.col === col);
 
     if (moving && isLegal) {
-      // Execute move
+      // 1. Check for Castling
+      const isCastling = moving.type === 'K' && Math.abs(col - fc) === 2;
+      
       this.board[row][col] = moving;
       this.board[fr][fc] = null;
-      
-      // Swap turns
-      this.turn = this.turn === 'w' ? 'b' : 'w';
-      
-      // Reset selection
+      moving.hasMoved = true; // Mark King as moved
+
+      if (isCastling) {
+        // Move the Rook automatically
+        if (col > fc) { 
+          // Kingside castling
+          const rook = this.board[row][7];
+          this.board[row][5] = rook;
+          this.board[row][7] = null;
+          rook.hasMoved = true;
+        } else { 
+          // Queenside castling
+          const rook = this.board[row][0];
+          this.board[row][3] = rook;
+          this.board[row][0] = null;
+          rook.hasMoved = true;
+        }
+      } else {
+        // Mark Rook as moved if it's a Rook moving normally
+        if (moving.type === 'R') moving.hasMoved = true;
+      }
+
       this.selected = null;
       this.legalMoves = [];
+
+      // Check for Pawn Promotion
+      const isPromotion = moving.type === 'P' && (row === 0 || row === 7);
       
-      this.render();
-      if (this.onTurnChange) this.onTurnChange(this.turn);
+      if (isPromotion) {
+        this.render();
+        if (this.onPromotionNeeded) {
+          this.onPromotionNeeded(moving.color, (newType) => {
+            this.board[row][col] = new Piece(newType, moving.color);
+            this.finishTurn();
+          });
+        }
+        return;
+      }
+
+      this.finishTurn();
       return;
     }
 
-    // 3. If clicking another own piece, switch selection. Otherwise, deselect.
     if (clicked && clicked.color === this.turn) {
       this.selected = { row, col };
       this.legalMoves = this.getLegalMoves(row, col);
@@ -94,29 +147,75 @@ class ChessBoard {
     this.render();
   }
 
-  // Returns an array of legal moves for a piece at [row][col]
+  finishTurn() {
+    this.turn = this.turn === 'w' ? 'b' : 'w';
+    this.render();
+    if (this.onTurnChange) this.onTurnChange(this.turn);
+  }
+
   getLegalMoves(row, col) {
     const piece = this.board[row][col];
     if (!piece) return [];
-
-    const moves = [];
-    // Loop through every square on the board
+    
+    let moves = [];
     for (let r = 0; r < 8; r++) {
       for (let c = 0; c < 8; c++) {
         if (this.isPseudoLegal(piece, row, col, r, c)) {
-          // Before adding, simulate the move to ensure it doesn't leave the King in check
           if (this.simulateMoveAndCheck(row, col, r, c, piece.color)) {
             moves.push({ row: r, col: c });
           }
         }
       }
     }
+
+    // Add Castling moves
+    if (piece.type === 'K') {
+      const castlingMoves = this.getCastlingMoves(row, col, piece.color);
+      moves = moves.concat(castlingMoves);
+    }
+
     return moves;
   }
 
-  // Checks if the King of the given color is in check
+  getCastlingMoves(row, col, color) {
+    const moves = [];
+    const king = this.board[row][col];
+    if (king.hasMoved || this.isKingInCheck(color)) return moves;
+
+    // Kingside (right)
+    const rookRight = this.board[row][7];
+    if (rookRight && rookRight.type === 'R' && !rookRight.hasMoved) {
+      const pathClear = !this.board[row][5] && !this.board[row][6];
+      const safe = !this.squareAttacked(row, 5, color) && !this.squareAttacked(row, 6, color);
+      if (pathClear && safe) moves.push({ row, col: 6 });
+    }
+
+    // Queenside (left)
+    const rookLeft = this.board[row][0];
+    if (rookLeft && rookLeft.type === 'R' && !rookLeft.hasMoved) {
+      const pathClear = !this.board[row][1] && !this.board[row][2] && !this.board[row][3];
+      const safe = !this.squareAttacked(row, 3, color) && !this.squareAttacked(row, 2, color);
+      if (pathClear && safe) moves.push({ row, col: 2 });
+    }
+
+    return moves;
+  }
+
+  squareAttacked(row, col, color) {
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const p = this.board[r][c];
+        if (p && p.color !== color) {
+          if (this.isPseudoLegal(p, r, c, row, col)) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
+
   isKingInCheck(color) {
-    // Find the king
     let kingRow = -1, kingCol = -1;
     for (let r = 0; r < 8; r++) {
       for (let c = 0; c < 8; c++) {
@@ -127,42 +226,21 @@ class ChessBoard {
         }
       }
     }
-    if (kingRow === -1) return false; // No king found
-
-    // Check if any enemy piece can attack the king
-    for (let r = 0; r < 8; r++) {
-      for (let c = 0; c < 8; c++) {
-        const p = this.board[r][c];
-        if (p && p.color !== color) {
-          if (this.isPseudoLegal(p, r, c, kingRow, kingCol)) {
-            return true;
-          }
-        }
-      }
-    }
-    return false;
+    if (kingRow === -1) return false;
+    return this.squareAttacked(kingRow, kingCol, color);
   }
 
-  // Simulates a move, checks if own king is in check, then undoes the move
   simulateMoveAndCheck(fromRow, fromCol, toRow, toCol, color) {
     const movingPiece = this.board[fromRow][fromCol];
     const capturedPiece = this.board[toRow][toCol];
-
-    // Make move
     this.board[toRow][toCol] = movingPiece;
     this.board[fromRow][fromCol] = null;
-
-    // Check state
     const inCheck = this.isKingInCheck(color);
-
-    // Undo move
     this.board[fromRow][fromCol] = movingPiece;
     this.board[toRow][toCol] = capturedPiece;
-
     return !inCheck;
   }
 
-  // Returns true if the player has no legal moves left
   isGameOver(color) {
     for (let r = 0; r < 8; r++) {
       for (let c = 0; c < 8; c++) {
@@ -177,10 +255,8 @@ class ChessBoard {
     return true; 
   }
 
-  // Checks movement rules, ignoring check
   isPseudoLegal(piece, fromRow, fromCol, toRow, toCol) {
     if (fromRow === toRow && fromCol === toCol) return false; 
-    
     const target = this.board[toRow][toCol];
     if (target && target.color === piece.color) return false;
 
