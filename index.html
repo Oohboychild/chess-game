@@ -10,14 +10,30 @@
   <div class="container">
     <h1>Chess</h1>
     
-    <div class="game-info">
-      <div id="turn-indicator">White's turn</div>
-      <div id="status"></div>
+    <div class="layout">
+      <!-- Left side: Board -->
+      <div class="board-section">
+        <div class="game-info">
+          <div id="turn-indicator">White's turn</div>
+          <div id="status"></div>
+        </div>
+
+        <div id="board" class="board"></div>
+
+        <div class="controls">
+          <button id="reset-btn">New Game</button>
+          <button id="undo-btn">Undo</button>
+        </div>
+      </div>
+
+      <!-- Right side: Move History -->
+      <div class="sidebar">
+        <h3>Moves</h3>
+        <ul id="move-history"></ul>
+      </div>
     </div>
 
-    <div id="board" class="board"></div>
-
-    <!-- NEW: Promotion Modal -->
+    <!-- Promotion Modal -->
     <div id="promotion-modal" class="modal hidden">
       <div class="modal-content">
         <h3>Promote Pawn</h3>
@@ -29,13 +45,11 @@
         </div>
       </div>
     </div>
-
-    <div class="controls">
-      <button id="reset-btn">New Game</button>
-    </div>
   </div>
 
+  <!-- Script order matters! -->
   <script src="js/pieces.js"></script>
+  <script src="js/history.js"></script>
   <script src="js/board.js"></script>
   <script src="js/main.js"></script>
 </body>

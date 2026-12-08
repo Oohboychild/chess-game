@@ -7,6 +7,7 @@ class Piece {
   constructor(type, color) {
     this.type = type;
     this.color = color;
+    this.hasMoved = false; // NEW: Tracks if the piece has moved
   }
 
   get symbol() {
