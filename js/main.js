@@ -4,13 +4,19 @@ document.addEventListener('DOMContentLoaded', () => {
   const statusEl = document.getElementById('status');
   const resetBtn = document.getElementById('reset-btn');
   const undoBtn = document.getElementById('undo-btn');
+  const flipBtn = document.getElementById('flip-btn');
+  const aiBtn = document.getElementById('ai-btn');
   const historyList = document.getElementById('move-history');
   
   const modal = document.getElementById('promotion-modal');
   const promotionBtns = document.querySelectorAll('.promotion-choices button');
 
+  let game;
+  let isAIActive = true;
+  window.isAITurn = false; // Global flag so board.js knows to block clicks
+
   function startGame() {
-    const game = new ChessBoard(boardEl);
+    game = new ChessBoard(boardEl);
     
     game.onPromotionNeeded = (color, callback) => {
       modal.classList.remove('hidden');
@@ -32,11 +38,10 @@ document.addEventListener('DOMContentLoaded', () => {
       
       const inCheck = game.isKingInCheck(turn);
       const noMovesLeft = game.isGameOver(turn);
+      const gameEnded = noMovesLeft;
 
       if (noMovesLeft) {
         turnEl.textContent = "Game Over";
-        
-        // Differentiate between checkmate, stalemate, and 50-move rule
         if (inCheck) {
           const winner = turn === 'w' ? 'Black' : 'White';
           statusEl.textContent = `CHECKMATE! ${winner} wins!`;
@@ -54,6 +59,17 @@ document.addEventListener('DOMContentLoaded', () => {
       } else {
         statusEl.textContent = "";
       }
+
+      // AI Turn Logic
+      window.isAITurn = isAIActive && turn === 'b' && !gameEnded;
+      if (window.isAITurn) {
+        setTimeout(() => {
+          const bestMove = ChessAI.getBestMove(game, 2);
+          if (bestMove) {
+            game.makeMove(bestMove.fromRow, bestMove.fromCol, bestMove.toRow, bestMove.toCol);
+          }
+        }, 300); // 300ms delay feels natural
+      }
     };
 
     turnEl.textContent = "White's turn";
@@ -61,7 +77,6 @@ document.addEventListener('DOMContentLoaded', () => {
     statusEl.style.color = ''; 
     historyList.innerHTML = '';
     game.render();
-    return game;
   }
 
   function updateHistoryUI(game) {
@@ -78,16 +93,40 @@ document.addEventListener('DOMContentLoaded', () => {
     historyList.scrollTop = historyList.scrollHeight;
   }
 
-  let game = startGame();
+  startGame();
 
   resetBtn.addEventListener('click', () => {
     modal.classList.add('hidden');
-    game = startGame();
+    startGame();
   });
 
   undoBtn.addEventListener('click', () => {
     modal.classList.add('hidden');
     game.undo();
     updateHistoryUI(game);
+  });
+
+  flipBtn.addEventListener('click', () => {
+    game.flipped = !game.flipped;
+    game.render();
+  });
+
+  aiBtn.addEventListener('click', () => {
+    isAIActive = !isAIActive;
+    aiBtn.textContent = isAIActive ? "Play vs AI" : "Play vs Human";
+    aiBtn.classList.toggle('active', isAIActive);
+    
+    // If toggled on while it's Black's turn, start AI move
+    if (isAIActive && game.turn === 'b' && !game.isGameOver('b')) {
+      window.isAITurn = true;
+      setTimeout(() => {
+        const bestMove = ChessAI.getBestMove(game, 2);
+        if (bestMove) {
+          game.makeMove(bestMove.fromRow, bestMove.fromCol, bestMove.toRow, bestMove.toCol);
+        }
+      }, 300);
+    } else {
+      window.isAITurn = false;
+    }
   });
 });

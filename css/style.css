@@ -3,7 +3,7 @@
   --dark-square: #b58863;
   --highlight: #f6f669;
   --selected: #7fc97f;
-  --board-size: 480px;
+  --board-size: min(90vw, 70vh, 600px); /* Responsive sizing */
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -16,21 +16,34 @@ body {
   display: flex;
   justify-content: center;
   align-items: center;
+  padding: 10px;
 }
 
-.container { text-align: center; padding: 20px; }
-h1 { margin-bottom: 16px; letter-spacing: 2px; }
+.container { text-align: center; padding: 10px; }
+h1 { margin-bottom: 16px; letter-spacing: 2px; font-size: clamp(1.5rem, 5vw, 2rem); }
 
-/* NEW: Layout for Board + Sidebar */
 .layout {
   display: flex;
   gap: 20px;
   align-items: flex-start;
+  justify-content: center;
+}
+
+@media (max-width: 800px) {
+  .layout {
+    flex-direction: column;
+    align-items: center;
+  }
+  .sidebar {
+    width: var(--board-size) !important;
+    height: 200px !important;
+  }
 }
 
 .board-section {
   display: flex;
   flex-direction: column;
+  align-items: center;
 }
 
 .sidebar {
@@ -48,6 +61,7 @@ h1 { margin-bottom: 16px; letter-spacing: 2px; }
   border-bottom: 1px solid #444;
   background: #333;
   margin: 0;
+  font-size: 1rem;
 }
 
 #move-history {
@@ -56,25 +70,19 @@ h1 { margin-bottom: 16px; letter-spacing: 2px; }
   flex-grow: 1;
   padding: 10px;
   font-family: monospace;
-  font-size: 1rem;
-  line-height: 1.6;
+  font-size: 0.95rem;
+  line-height: 1.5;
 }
 
-#move-history li {
-  padding: 4px 8px;
-  border-radius: 4px;
-}
-#move-history li:nth-child(odd) {
-  background: rgba(255, 255, 255, 0.05);
-}
+#move-history li { padding: 4px 8px; border-radius: 4px; }
+#move-history li:nth-child(odd) { background: rgba(255, 255, 255, 0.05); }
 
-/* Adjust board header to match board width */
 .game-info {
   display: flex;
   justify-content: space-between;
   width: var(--board-size);
   margin: 0 auto 10px;
-  font-size: 1rem;
+  font-size: clamp(0.9rem, 3vw, 1.1rem);
 }
 
 #turn-indicator { font-weight: bold; }
@@ -137,34 +145,39 @@ h1 { margin-bottom: 16px; letter-spacing: 2px; }
 .controls {
   margin-top: 16px;
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   justify-content: center;
 }
 
 button {
-  padding: 10px 20px;
-  font-size: 1rem;
+  padding: 8px 14px;
+  font-size: clamp(0.8rem, 2vw, 1rem);
   background: #444;
   color: #eee;
   border: none;
   border-radius: 6px;
   cursor: pointer;
+  transition: background 0.2s;
 }
 
 button:hover { background: #555; }
 #undo-btn { background: #7fc97f; color: #222; font-weight: bold; }
 #undo-btn:hover { background: #9de09d; }
 
-/* Modal CSS stays the same */
+#ai-btn { background: #c97f7f; color: #222; font-weight: bold; }
+#ai-btn:hover { background: #e09d9d; }
+#ai-btn.active { background: #7fbdc9; }
+#ai-btn.active:hover { background: #9dcce0; }
+
 .modal {
-  position: absolute;
+  position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.7);
   display: flex;
   justify-content: center;
   align-items: center;
   z-index: 100;
-  border-radius: 4px;
 }
 
 .modal.hidden { display: none; }
@@ -179,7 +192,6 @@ button:hover { background: #555; }
 }
 
 .modal-content h3 { margin-bottom: 15px; color: #f0d9b5; }
-
 .promotion-choices { display: flex; gap: 10px; }
 
 .promotion-choices button {
@@ -194,7 +206,4 @@ button:hover { background: #555; }
   color: #333;
 }
 
-.promotion-choices button:hover {
-  background: #fff;
-  transform: scale(1.05);
-}
+.promotion-choices button:hover { background: #fff; transform: scale(1.05); }

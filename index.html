@@ -23,6 +23,8 @@
         <div class="controls">
           <button id="reset-btn">New Game</button>
           <button id="undo-btn">Undo</button>
+          <button id="flip-btn">Flip Board</button>
+          <button id="ai-btn" class="active">Play vs AI</button>
         </div>
       </div>
 
@@ -47,9 +49,14 @@
     </div>
   </div>
 
-  <!-- Script order matters! -->
+  <!-- Audio Elements -->
+  <audio id="sound-move" src="https://images.chesscomfiles.com/chess-themes/sounds/_mp3_/default/move-self.mp3" preload="auto"></audio>
+  <audio id="sound-capture" src="https://images.chesscomfiles.com/chess-themes/sounds/_mp3_/default/capture.mp3" preload="auto"></audio>
+  <audio id="sound-check" src="https://images.chesscomfiles.com/chess-themes/sounds/_mp3_/default/move-check.mp3" preload="auto"></audio>
+
   <script src="js/pieces.js"></script>
   <script src="js/history.js"></script>
+  <script src="js/ai.js"></script>
   <script src="js/board.js"></script>
   <script src="js/main.js"></script>
 </body>

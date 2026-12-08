@@ -8,19 +8,24 @@ class ChessBoard {
     this.turn = 'w';
     this.legalMoves = [];
     this.history = new MoveHistory();
-    this.lastMove = null; // NEW: Tracks the last move for En Passant
-    this.halfMoveClock = 0; // NEW: Tracks moves for 50-move rule
+    this.lastMove = null;
+    this.halfMoveClock = 0;
+    this.flipped = false; // NEW: Board rotation state
   }
 
   render() {
     this.container.innerHTML = '';
     for (let row = 0; row < 8; row++) {
       for (let col = 0; col < 8; col++) {
+        // Visual layout flips if this.flipped is true
+        const visRow = this.flipped ? 7 - row : row;
+        const visCol = this.flipped ? 7 - col : col;
+        
         const sq = document.createElement('div');
         const isLight = (row + col) % 2 === 0;
         sq.className = `square ${isLight ? 'light' : 'dark'}`;
-        sq.dataset.row = row;
-        sq.dataset.col = col;
+        sq.dataset.row = visRow;
+        sq.dataset.col = visCol;
 
         if (this.selected && this.selected.row === row && this.selected.col === col) {
           sq.classList.add('selected');
@@ -29,14 +34,13 @@ class ChessBoard {
         const isLegalTarget = this.legalMoves.some(m => m.row === row && m.col === col);
         if (isLegalTarget) {
           const piece = this.board[row][col];
-          // If it's an en passant target, it's an empty square but we treat it as a capture
-          const isEnPassant = this.lastMove && this.lastMove.isEnPassant && piece === null;
+          const isEnPassant = this.lastMove && this.lastMove.isTwoSquarePawnPush && piece === null;
           if (piece || isEnPassant) sq.classList.add('capture');
           else sq.classList.add('highlight');
         }
 
         sq.addEventListener('dragover', (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; });
-        sq.addEventListener('drop', (e) => { e.preventDefault(); this.handleClick(row, col); });
+        sq.addEventListener('drop', (e) => { e.preventDefault(); this.handleClick(visRow, visCol); });
 
         const piece = this.board[row][col];
         if (piece) {
@@ -47,7 +51,7 @@ class ChessBoard {
 
           span.addEventListener('dragstart', (e) => {
             if (piece.color !== this.turn) { e.preventDefault(); return; }
-            e.dataTransfer.setData('text/plain', `${row},${col}`);
+            e.dataTransfer.setData('text/plain', `${visRow},${visCol}`);
             e.dataTransfer.effectAllowed = 'move';
             this.selected = { row, col };
             this.legalMoves = this.getLegalMoves(row, col);
@@ -56,18 +60,28 @@ class ChessBoard {
           });
           sq.appendChild(span);
         }
-        sq.addEventListener('click', () => this.handleClick(row, col));
+        sq.addEventListener('click', () => this.handleClick(visRow, visCol));
         this.container.appendChild(sq);
       }
     }
   }
 
+  playSound(type) {
+    const sound = document.getElementById(`sound-${type}`);
+    if (sound) {
+      sound.currentTime = 0;
+      sound.play().catch(() => {}); // Ignore autoplay errors
+    }
+  }
+
   handleClick(row, col) {
+    // Ignore clicks if it's AI's turn (this will be handled in main.js, but good failsafe)
+    if (window.isAITurn) return;
+
     const clicked = this.board[row][col];
     
     if (!this.selected) {
       if (this.isGameOver(this.turn)) return;
-      
       if (clicked && clicked.color === this.turn) {
         this.selected = { row, col };
         this.legalMoves = this.getLegalMoves(row, col);
@@ -81,76 +95,7 @@ class ChessBoard {
     const isLegal = this.legalMoves.some(m => m.row === row && m.col === col);
 
     if (moving && isLegal) {
-      // Save history before changing state
-      const notation = this.getNotation(moving, fr, fc, row, col);
-      this.history.saveState(this.board, this.turn, notation);
-
-      // Check for En Passant capture
-      const isEnPassantCapture = moving.type === 'P' && 
-                                 Math.abs(col - fc) === 1 && 
-                                 this.board[row][col] === null;
-
-      // Reset Half-Move Clock (50 move rule) if pawn moves or piece is captured
-      if (moving.type === 'P' || clicked || isEnPassantCapture) {
-        this.halfMoveClock = 0;
-      } else {
-        this.halfMoveClock++;
-      }
-
-      // Save last move data for En Passant
-      const wasTwoSquarePawnPush = moving.type === 'P' && Math.abs(row - fr) === 2;
-      this.lastMove = {
-        fromRow: fr, fromCol: fc, toRow: row, toCol: col,
-        color: moving.color,
-        isTwoSquarePawnPush: wasTwoSquarePawnPush
-      };
-
-      const isCastling = moving.type === 'K' && Math.abs(col - fc) === 2;
-      
-      // Execute Main Move
-      this.board[row][col] = moving;
-      this.board[fr][fc] = null;
-      moving.hasMoved = true;
-
-      // Handle En Passant physical capture
-      if (isEnPassantCapture) {
-        // The captured pawn is on the same row as the moving pawn, but the col of the moving pawn
-        this.board[fr][col] = null;
-      }
-
-      if (isCastling) {
-        if (col > fc) { 
-          const rook = this.board[row][7];
-          this.board[row][5] = rook;
-          this.board[row][7] = null;
-          rook.hasMoved = true;
-        } else { 
-          const rook = this.board[row][0];
-          this.board[row][3] = rook;
-          this.board[row][0] = null;
-          rook.hasMoved = true;
-        }
-      } else if (moving.type === 'R') {
-        moving.hasMoved = true;
-      }
-
-      this.selected = null;
-      this.legalMoves = [];
-
-      // Check for Pawn Promotion
-      const isPromotion = moving.type === 'P' && (row === 0 || row === 7);
-      if (isPromotion) {
-        this.render();
-        if (this.onPromotionNeeded) {
-          this.onPromotionNeeded(moving.color, (newType) => {
-            this.board[row][col] = new Piece(newType, moving.color);
-            this.finishTurn();
-          });
-        }
-        return;
-      }
-
-      this.finishTurn();
+      this.makeMove(fr, fc, row, col);
       return;
     }
 
@@ -164,6 +109,80 @@ class ChessBoard {
     this.render();
   }
 
+  makeMove(fr, fc, row, col) {
+    const moving = this.board[fr][fc];
+    const target = this.board[row][col];
+    const notation = this.getNotation(moving, fr, fc, row, col);
+    this.history.saveState(this.board, this.turn, notation);
+
+    const isEnPassantCapture = moving.type === 'P' && Math.abs(col - fc) === 1 && target === null;
+    if (moving.type === 'P' || target || isEnPassantCapture) this.halfMoveClock = 0;
+    else this.halfMoveClock++;
+
+    this.lastMove = {
+      fromRow: fr, fromCol: fc, toRow: row, toCol: col,
+      color: moving.color,
+      isTwoSquarePawnPush: moving.type === 'P' && Math.abs(row - fr) === 2
+    };
+
+    const isCastling = moving.type === 'K' && Math.abs(col - fc) === 2;
+    
+    this.board[row][col] = moving;
+    this.board[fr][fc] = null;
+    moving.hasMoved = true;
+
+    if (isEnPassantCapture) {
+      this.board[fr][col] = null;
+      this.playSound('capture');
+    } else if (isCastling) {
+      if (col > fc) {
+        const rook = this.board[row][7];
+        this.board[row][5] = rook;
+        this.board[row][7] = null;
+        rook.hasMoved = true;
+      } else {
+        const rook = this.board[row][0];
+        this.board[row][3] = rook;
+        this.board[row][0] = null;
+        rook.hasMoved = true;
+      }
+      this.playSound('move');
+    } else if (moving.type === 'R') {
+      moving.hasMoved = true;
+      this.playSound(target ? 'capture' : 'move');
+    } else {
+      this.playSound(target ? 'capture' : 'move');
+    }
+
+    this.selected = null;
+    this.legalMoves = [];
+
+    const isPromotion = moving.type === 'P' && (row === 0 || row === 7);
+    if (isPromotion) {
+      this.render();
+      if (this.onPromotionNeeded) {
+        this.onPromotionNeeded(moving.color, (newType) => {
+          this.board[row][col] = new Piece(newType, moving.color);
+          this.finishTurn();
+        });
+      }
+      return;
+    }
+    this.finishTurn();
+  }
+
+  finishTurn() {
+    this.turn = this.turn === 'w' ? 'b' : 'w';
+    
+    // Play check sound if the next player is in check
+    if (this.isKingInCheck(this.turn)) {
+      this.playSound('check');
+    }
+
+    this.render();
+    if (this.onTurnChange) this.onTurnChange(this.turn);
+  }
+
   undo() {
     const previousState = this.history.undo();
     if (previousState) {
@@ -173,9 +192,8 @@ class ChessBoard {
       this.turn = previousState.turn;
       this.selected = null;
       this.legalMoves = [];
-      this.lastMove = null; // Reset last move on undo
-      this.halfMoveClock = 0; // Reset 50-move clock on undo
-      
+      this.lastMove = null;
+      this.halfMoveClock = 0;
       this.render();
       if (this.onTurnChange) this.onTurnChange(this.turn);
     }
@@ -185,21 +203,12 @@ class ChessBoard {
     const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
     const ranks = ['8', '7', '6', '5', '4', '3', '2', '1'];
     if (piece.type === 'K' && Math.abs(tc - fc) === 2) return tc > fc ? 'O-O' : 'O-O-O';
-    
     const dest = files[tc] + ranks[tr];
     const target = this.board[tr][tc];
-    // En Passant is a capture but the target square is empty
     const isEnPassant = piece.type === 'P' && Math.abs(tc - fc) === 1 && !target;
     const isCapture = target !== null || isEnPassant;
-
     if (piece.type === 'P') return isCapture ? `${files[fc]}x${dest}` : dest;
     return `${piece.type}${isCapture ? 'x' : ''}${dest}`;
-  }
-
-  finishTurn() {
-    this.turn = this.turn === 'w' ? 'b' : 'w';
-    this.render();
-    if (this.onTurnChange) this.onTurnChange(this.turn);
   }
 
   getLegalMoves(row, col) {
@@ -225,7 +234,6 @@ class ChessBoard {
     const moves = [];
     const king = this.board[row][col];
     if (king.hasMoved || this.isKingInCheck(color)) return moves;
-
     const rookRight = this.board[row][7];
     if (rookRight && rookRight.type === 'R' && !rookRight.hasMoved) {
       const pathClear = !this.board[row][5] && !this.board[row][6];
@@ -277,9 +285,7 @@ class ChessBoard {
   }
 
   isGameOver(color) {
-    // 50-move rule (100 half-moves)
     if (this.halfMoveClock >= 100) return true;
-
     for (let r = 0; r < 8; r++) {
       for (let c = 0; c < 8; c++) {
         const piece = this.board[r][c];
@@ -300,23 +306,14 @@ class ChessBoard {
       case 'P': {
         const dir = piece.color === 'w' ? -1 : 1;
         const startRow = piece.color === 'w' ? 6 : 1;
-        
-        // Normal moves
         if (dc === 0 && dr === dir && !target) return true;
         if (dc === 0 && dr === 2 * dir && fromRow === startRow && !target && !this.board[fromRow + dir][fromCol]) return true;
-        
-        // Diagonal captures
         if (Math.abs(dc) === 1 && dr === dir && target && target.color !== piece.color) return true;
-
-        // EN PASSANT
         if (Math.abs(dc) === 1 && dr === dir && !target) {
           if (this.lastMove && this.lastMove.isTwoSquarePawnPush) {
             const opponentPawn = this.board[this.lastMove.toRow][this.lastMove.toCol];
             if (opponentPawn && opponentPawn.type === 'P' && opponentPawn.color !== piece.color) {
-              // Check if the target square is directly behind the opponent pawn
-              if (this.lastMove.toCol === toCol && this.lastMove.toRow === fromRow) {
-                return true;
-              }
+              if (this.lastMove.toCol === toCol && this.lastMove.toRow === fromRow) return true;
             }
           }
         }
