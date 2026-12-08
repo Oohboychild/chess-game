@@ -13,7 +13,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
   let game;
   let isAIActive = true;
-  window.isAITurn = false; // Global flag so board.js knows to block clicks
 
   function startGame() {
     game = new ChessBoard(boardEl);
@@ -38,7 +37,6 @@ document.addEventListener('DOMContentLoaded', () => {
       
       const inCheck = game.isKingInCheck(turn);
       const noMovesLeft = game.isGameOver(turn);
-      const gameEnded = noMovesLeft;
 
       if (noMovesLeft) {
         turnEl.textContent = "Game Over";
@@ -60,15 +58,21 @@ document.addEventListener('DOMContentLoaded', () => {
         statusEl.textContent = "";
       }
 
-      // AI Turn Logic
-      window.isAITurn = isAIActive && turn === 'b' && !gameEnded;
-      if (window.isAITurn) {
+      // AI Trigger
+      if (isAIActive && turn === 'b' && !noMovesLeft) {
+        game.isAITurn = true;
+        game.render(); // Block human input immediately
+        
         setTimeout(() => {
-          const bestMove = ChessAI.getBestMove(game, 2);
+          const bestMove = ChessAI.getBestMove(game);
+          game.isAITurn = false; 
+          
           if (bestMove) {
             game.makeMove(bestMove.fromRow, bestMove.fromCol, bestMove.toRow, bestMove.toCol);
           }
-        }, 300); // 300ms delay feels natural
+        }, 300);
+      } else {
+        game.isAITurn = false;
       }
     };
 
@@ -116,17 +120,17 @@ document.addEventListener('DOMContentLoaded', () => {
     aiBtn.textContent = isAIActive ? "Play vs AI" : "Play vs Human";
     aiBtn.classList.toggle('active', isAIActive);
     
-    // If toggled on while it's Black's turn, start AI move
     if (isAIActive && game.turn === 'b' && !game.isGameOver('b')) {
-      window.isAITurn = true;
+      game.isAITurn = true;
       setTimeout(() => {
-        const bestMove = ChessAI.getBestMove(game, 2);
+        const bestMove = ChessAI.getBestMove(game);
+        game.isAITurn = false;
         if (bestMove) {
           game.makeMove(bestMove.fromRow, bestMove.fromCol, bestMove.toRow, bestMove.toCol);
         }
       }, 300);
     } else {
-      window.isAITurn = false;
+      game.isAITurn = false;
     }
   });
 });

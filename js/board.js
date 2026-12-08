@@ -10,14 +10,14 @@ class ChessBoard {
     this.history = new MoveHistory();
     this.lastMove = null;
     this.halfMoveClock = 0;
-    this.flipped = false; // NEW: Board rotation state
+    this.flipped = false; 
+    this.isAITurn = false; // NEW: internal flag to block human clicks during AI turn
   }
 
   render() {
     this.container.innerHTML = '';
     for (let row = 0; row < 8; row++) {
       for (let col = 0; col < 8; col++) {
-        // Visual layout flips if this.flipped is true
         const visRow = this.flipped ? 7 - row : row;
         const visCol = this.flipped ? 7 - col : col;
         
@@ -50,7 +50,7 @@ class ChessBoard {
           span.draggable = true; 
 
           span.addEventListener('dragstart', (e) => {
-            if (piece.color !== this.turn) { e.preventDefault(); return; }
+            if (piece.color !== this.turn || this.isAITurn) { e.preventDefault(); return; }
             e.dataTransfer.setData('text/plain', `${visRow},${visCol}`);
             e.dataTransfer.effectAllowed = 'move';
             this.selected = { row, col };
@@ -66,17 +66,8 @@ class ChessBoard {
     }
   }
 
-  playSound(type) {
-    const sound = document.getElementById(`sound-${type}`);
-    if (sound) {
-      sound.currentTime = 0;
-      sound.play().catch(() => {}); // Ignore autoplay errors
-    }
-  }
-
   handleClick(row, col) {
-    // Ignore clicks if it's AI's turn (this will be handled in main.js, but good failsafe)
-    if (window.isAITurn) return;
+    if (this.isAITurn) return; // Block human clicks during AI turn
 
     const clicked = this.board[row][col];
     
@@ -109,10 +100,12 @@ class ChessBoard {
     this.render();
   }
 
+  // NEW: Public method for both Human and AI
   makeMove(fr, fc, row, col) {
     const moving = this.board[fr][fc];
     const target = this.board[row][col];
     const notation = this.getNotation(moving, fr, fc, row, col);
+    
     this.history.saveState(this.board, this.turn, notation);
 
     const isEnPassantCapture = moving.type === 'P' && Math.abs(col - fc) === 1 && target === null;
@@ -171,10 +164,17 @@ class ChessBoard {
     this.finishTurn();
   }
 
+  playSound(type) {
+    const sound = document.getElementById(`sound-${type}`);
+    if (sound) {
+      sound.currentTime = 0;
+      sound.play().catch(() => {}); 
+    }
+  }
+
   finishTurn() {
     this.turn = this.turn === 'w' ? 'b' : 'w';
     
-    // Play check sound if the next player is in check
     if (this.isKingInCheck(this.turn)) {
       this.playSound('check');
     }
